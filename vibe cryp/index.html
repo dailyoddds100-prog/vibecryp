@@ -1,0 +1,598 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>CoinNest — Crypto Investment Demo</title>
+
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    :root{
+      --bg:#f8fafc; --card:#fff; --muted:#64748b; --accent:#6366f1;
+      --green:#16a34a; --red:#dc2626; --glass: rgba(15,23,42,0.04);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:#0f172a;line-height:1.35}
+    .container{max-width:1100px;margin:28px auto;padding:20px}
+    header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .brand{display:flex;flex-direction:column}
+    .brand h1{margin:0;color:var(--accent);font-size:22px;letter-spacing:-0.2px}
+    .brand p{margin:0;color:var(--muted);font-size:12px}
+    .btn{padding:8px 12px;border-radius:10px;border:1px solid transparent;cursor:pointer;font-weight:600}
+    .btn-outline{background:transparent;border:1px solid rgba(15,23,42,0.08)}
+    .btn-primary{background:var(--accent);color:white}
+    .grid{display:grid;gap:18px;margin-top:18px}
+    .grid.cols-3{grid-template-columns:2fr 1fr}
+    .card{background:var(--card);padding:16px;border-radius:14px;box-shadow:0 1px 6px rgba(2,6,23,0.04);border:1px solid var(--glass)}
+    .row{display:flex;gap:12px;align-items:center}
+    .muted{color:var(--muted);font-size:13px}
+    .ticker-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+    .ticker{padding:10px;border-radius:10px;border:1px solid rgba(2,6,23,0.04);display:flex;flex-direction:column;gap:6px}
+    .ticker .top{display:flex;align-items:center;gap:8px}
+    .ticker img{width:28px;height:28px;border-radius:50%}
+    .positive{color:var(--green)}
+    .negative{color:var(--red)}
+    table{width:100%;border-collapse:collapse;font-size:14px}
+    th,td{padding:10px;text-align:left;border-bottom:1px solid rgba(2,6,23,0.04)}
+    .small{font-size:13px}
+    input[type="text"], input[type="number"], select{padding:8px;border-radius:8px;border:1px solid rgba(2,6,23,0.08);width:100%}
+    .center{display:flex;align-items:center;justify-content:center}
+    .actions{display:flex;gap:8px}
+    .activity li{list-style:none;margin-bottom:8px;padding:8px;border-radius:8px;background:linear-gradient(180deg, rgba(15,23,42,0.02), transparent)}
+    @media (max-width:900px){
+      .grid.cols-3{grid-template-columns:1fr}
+      .ticker-grid{grid-template-columns:repeat(2,1fr)}
+    }
+    /* Modal */
+    .modal-backdrop{position:fixed;inset:0;background:rgba(2,6,23,0.35);display:none;align-items:center;justify-content:center;z-index:40}
+    .modal{background:var(--card);border-radius:12px;padding:18px;width:320px;box-shadow:0 8px 30px rgba(2,6,23,0.3)}
+    .close{background:transparent;border:0;font-weight:700;cursor:pointer}
+    .note{font-size:12px;color:var(--muted)}
+    .chart-wrap{height:180px}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <h1>CoinNest</h1>
+        <!-- <p>Simple crypto investment dashboard</p> -->
+      </div>
+      <div class="row">
+        <button id="depositBtn" class="btn btn-primary">Deposit</button>
+        <button id="connectWallet" class="btn btn-outline">Connect Wallet</button>
+      </div>
+    </header>
+
+    <div class="grid cols-3">
+      <!-- Left Column -->
+      <div>
+        <!-- Market Snapshot -->
+        <section id="marketSnapshot" class="card">
+          <div class="row" style="justify-content:space-between;margin-bottom:8px">
+            <div><strong>Market Snapshot</strong></div>
+            <div class="muted small">Updated live • refetches every 60s</div>
+          </div>
+
+          <div id="tickers" class="ticker-grid"></div>
+        </section>
+
+        <!-- Portfolio -->
+        <section id="portfolioCard" class="card" style="margin-top:16px">
+          <div class="row" style="justify-content:space-between;margin-bottom:8px">
+            <div><strong>Portfolio</strong></div>
+            <div class="muted small">Overview</div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px">
+            <div style="padding:10px;border-radius:10px;background:linear-gradient(180deg, rgba(99,102,241,0.06), transparent)">
+              <div class="small muted">Total Value</div>
+              <div id="totalValue" style="font-weight:700;font-size:18px">$0.00</div>
+            </div>
+            <div style="padding:10px;border-radius:10px;background:linear-gradient(180deg, rgba(16,163,74,0.03), transparent)">
+              <div class="small muted">Unrealized P/L</div>
+              <div id="unrealized" style="font-weight:700;font-size:18px">+$0.00</div>
+            </div>
+            <div style="padding:10px;border-radius:10px;background:linear-gradient(180deg, rgba(15,23,42,0.03), transparent)">
+              <div class="small muted">Return</div>
+              <div id="returnPerc" style="font-weight:700;font-size:18px">0%</div>
+            </div>
+          </div>
+
+          <div style="overflow:auto">
+            <table>
+              <thead>
+                <tr><th>Asset</th><th>Amount</th><th>Avg Cost</th><th>Price</th><th>Value</th></tr>
+              </thead>
+              <tbody id="portfolioTable"></tbody>
+            </table>
+          </div>
+
+          <div style="margin-top:12px">
+            <div class="small muted">Portfolio Composition</div>
+            <div class="chart-wrap card" style="padding:10px;margin-top:8px">
+              <canvas id="portfolioChart"></canvas>
+            </div>
+          </div>
+        </section>
+
+        <!-- Market Explorer -->
+        <section class="card" style="margin-top:16px">
+          <div class="row" style="justify-content:space-between;margin-bottom:8px">
+            <div><strong>Market Explorer</strong></div>
+            <div class="muted small">Search by name or symbol</div>
+          </div>
+
+          <div style="display:flex;gap:10px;margin-bottom:8px">
+            <input id="searchInput" type="text" placeholder="Search e.g. bitcoin, eth" />
+            <button id="searchBtn" class="btn btn-primary">Search</button>
+          </div>
+
+          <div id="searchResults" style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px"></div>
+        </section>
+      </div>
+
+      <!-- Right Column -->
+      <div>
+        <!-- Quick Buy -->
+        <section class="card">
+          <div class="row" style="justify-content:space-between;margin-bottom:8px">
+            <div><strong>Quick Buy / Sell (Demo)</strong></div>
+            <div class="muted small">No real orders — demo only</div>
+          </div>
+
+          <div style="display:grid;gap:8px">
+            <select id="quickSymbol">
+              <option value="bitcoin">Bitcoin</option>
+              <option value="ethereum">Ethereum</option>
+              <option value="binancecoin">BNB</option>
+              <option value="cardano">Cardano</option>
+              <option value="solana">Solana</option>
+            </select>
+            <input id="quickAmount" type="number" value="100" />
+            <div style="display:flex;gap:8px">
+              <button id="previewBtn" class="btn btn-primary" style="flex:1">Preview</button>
+              <button id="buyBtn" class="btn btn-outline" style="width:110px">Buy Demo</button>
+            </div>
+
+            <div id="previewArea" style="padding:8px;border-radius:8px;background:var(--bg);display:none">
+              <div class="small muted">Price: <span id="previewPrice">$0.00</span></div>
+              <div class="small muted">You will receive ~ <strong id="previewCrypto">0</strong></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Recent Activity -->
+        <section class="card" style="margin-top:16px">
+          <div class="row" style="justify-content:space-between;margin-bottom:8px">
+            <div><strong>Recent Activity</strong></div>
+            <div class="small muted">Demo data</div>
+          </div>
+          <ul class="activity" id="activityList" style="padding:0;margin:0"></ul>
+        </section>
+
+        <!-- USD Wallet / Balance -->
+        <section class="card" style="margin-top:16px">
+          <div class="row" style="justify-content:space-between;margin-bottom:8px">
+            <div><strong>USD Wallet</strong></div>
+            <div class="muted small">Persisted locally</div>
+          </div>
+          <div style="font-weight:700;font-size:20px" id="walletBalance">$0.00</div>
+          <div class="note" style="margin-top:8px">Deposits are simulated and stored in your browser via <code>localStorage</code>. For real deposits you'd need a backend & payment / on-chain integrations.</div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- Deposit Modal -->
+  <div id="modalBackdrop" class="modal-backdrop">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <strong>Deposit USD</strong>
+        <button id="closeModal" class="close">✕</button>
+      </div>
+      <div style="margin-bottom:8px">
+        <div class="small muted">Enter the USD amount to deposit into your wallet balance.</div>
+      </div>
+      <div style="margin-top:8px">
+        <input id="depositAmount" type="number" min="1" step="0.01" placeholder="Amount in USD" />
+      </div>
+      <div style="display:flex;gap:8px;margin-top:12px;justify-content:flex-end">
+        <button id="cancelDeposit" class="btn btn-outline">Cancel</button>
+        <button id="confirmDeposit" class="btn btn-primary">Deposit</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+/*
+  CoinNest Demo
+  - Uses CoinGecko public API (no API key)
+  - Provides demo deposit (localStorage), demo buy, portfolio valuation and chart via Chart.js
+  - Refreshes prices every 60 seconds
+*/
+
+/* -------------------------
+   Utilities & initial data
+   ------------------------- */
+const COINGECKO_BASE = "https://api.coingecko.com/api/v3";
+const REFRESH_INTERVAL = 60000; // 60s
+const LS_KEYS = { WALLET: "coinnest_wallet_usd", PORTFOLIO: "coinnest_portfolio", ACTIVITY: "coinnest_activity" };
+
+function fmt(n, d=2){
+  if (n === null || n === undefined || isNaN(n)) return "--";
+  return Number(n).toLocaleString(undefined, {minimumFractionDigits:d, maximumFractionDigits:d});
+}
+
+/* Demo portfolio (kept in localStorage to persist) */
+const defaultPortfolio = [
+  { id: "bitcoin", symbol: "btc", name: "Bitcoin", amount: 0.12, avgPrice: 45000 },
+  { id: "ethereum", symbol: "eth", name: "Ethereum", amount: 1.75, avgPrice: 3000 }
+];
+function loadPortfolio(){
+  try {
+    const raw = localStorage.getItem(LS_KEYS.PORTFOLIO);
+    if(!raw) return defaultPortfolio;
+    return JSON.parse(raw);
+  } catch(e){ return defaultPortfolio; }
+}
+function savePortfolio(p){ localStorage.setItem(LS_KEYS.PORTFOLIO, JSON.stringify(p)); }
+
+/* Wallet & activity persistence */
+function loadWallet(){ return Number(localStorage.getItem(LS_KEYS.WALLET) || 0); }
+function saveWallet(value){ localStorage.setItem(LS_KEYS.WALLET, Number(value).toFixed(2)); }
+function loadActivity(){ try{ return JSON.parse(localStorage.getItem(LS_KEYS.ACTIVITY) || "[]"); }catch(e){return[];}}
+function saveActivity(act){ localStorage.setItem(LS_KEYS.ACTIVITY, JSON.stringify(act)); }
+
+/* App state */
+let state = {
+  coins: [],           // market snapshot
+  prices: {},          // simple price map { id: { usd: 1234 } }
+  portfolio: loadPortfolio(),
+  wallet: loadWallet(),
+  activity: loadActivity(),
+  chart: null
+};
+
+/* -------------------------
+   DOM refs
+   ------------------------- */
+const tickersEl = document.getElementById("tickers");
+const totalValueEl = document.getElementById("totalValue");
+const unrealizedEl = document.getElementById("unrealized");
+const returnPercEl = document.getElementById("returnPerc");
+const portfolioTableEl = document.getElementById("portfolioTable");
+const walletBalanceEl = document.getElementById("walletBalance");
+const activityListEl = document.getElementById("activityList");
+const previewBtn = document.getElementById("previewBtn");
+const buyBtn = document.getElementById("buyBtn");
+const previewArea = document.getElementById("previewArea");
+const previewPriceEl = document.getElementById("previewPrice");
+const previewCryptoEl = document.getElementById("previewCrypto");
+const quickSymbol = document.getElementById("quickSymbol");
+const quickAmount = document.getElementById("quickAmount");
+const searchBtn = document.getElementById("searchBtn");
+const searchInput = document.getElementById("searchInput");
+const searchResultsEl = document.getElementById("searchResults");
+const portfolioChartCtx = document.getElementById("portfolioChart").getContext("2d");
+const depositBtn = document.getElementById("depositBtn");
+const modalBackdrop = document.getElementById("modalBackdrop");
+const closeModal = document.getElementById("closeModal");
+const cancelDeposit = document.getElementById("cancelDeposit");
+const confirmDeposit = document.getElementById("confirmDeposit");
+const depositAmountInput = document.getElementById("depositAmount");
+
+/* -------------------------
+   API functions
+   ------------------------- */
+async function fetchTopCoins(){
+  try {
+    const url = `${COINGECKO_BASE}/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=8&page=1&sparkline=false`;
+    const r = await fetch(url);
+    if(!r.ok) throw new Error("fetch failed");
+    const data = await r.json();
+    state.coins = data;
+    renderTickers();
+  } catch(e){
+    console.error("fetchTopCoins failed", e);
+  }
+}
+
+async function fetchPricesForPortfolio(){
+  try {
+    const ids = state.portfolio.map(p=>p.id).join(",");
+    if(!ids) return;
+    const url = `${COINGECKO_BASE}/simple/price?ids=${ids}&vs_currencies=usd`;
+    const r = await fetch(url);
+    if(!r.ok) throw new Error("fetch failed");
+    const data = await r.json();
+    state.prices = data;
+    renderPortfolio();
+  } catch(e){
+    console.error("fetchPricesForPortfolio failed", e);
+  }
+}
+
+async function searchCoinGecko(query){
+  try {
+    const url = `${COINGECKO_BASE}/search?query=${encodeURIComponent(query)}`;
+    const r = await fetch(url);
+    if(!r.ok) throw new Error("search failed");
+    const data = await r.json();
+    return data.coins || [];
+  } catch(e){
+    console.error("search failed", e);
+    return [];
+  }
+}
+
+async function fetchSimplePrice(id){
+  try {
+    const url = `${COINGECKO_BASE}/simple/price?ids=${id}&vs_currencies=usd`;
+    const r = await fetch(url);
+    if(!r.ok) throw new Error("fetchSimplePrice failed");
+    const data = await r.json();
+    return data[id]?.usd || null;
+  } catch(e){
+    console.error(e);
+    return null;
+  }
+}
+
+/* -------------------------
+   Render functions
+   ------------------------- */
+function renderTickers(){
+  tickersEl.innerHTML = "";
+  for(const c of state.coins){
+    const change = c.price_change_percentage_24h;
+    const el = document.createElement("div");
+    el.className = "ticker";
+    el.innerHTML = `
+      <div class="top">
+        <img src="${c.image}" alt="${c.symbol}" />
+        <div style="font-weight:700">${c.name}</div>
+        <div style="margin-left:auto;font-size:12px;color:var(--muted);text-transform:uppercase">${c.symbol}</div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:end">
+        <div style="font-weight:700;font-size:16px">$${fmt(c.current_price,2)}</div>
+        <div class="${change >= 0 ? 'positive' : 'negative'}" style="font-weight:700">${fmt(change,2)}%</div>
+      </div>
+      <div class="small muted">Market cap: $${abbrev(c.market_cap)}</div>
+    `;
+    tickersEl.appendChild(el);
+  }
+}
+
+function abbrev(num){
+  if(!num) return "0";
+  const units = ["","K","M","B","T"];
+  const order = Math.floor(Math.log10(Math.abs(num))/3);
+  const unit = units[Math.max(0,Math.min(order, units.length-1))];
+  const reduced = num / Math.pow(1000, order);
+  return `${reduced.toFixed(2)}${unit}`;
+}
+
+function renderPortfolio(){
+  // compute total value, cost, profit
+  let totalValue = 0;
+  let totalCost = 0;
+  portfolioTableEl.innerHTML = "";
+  for(const p of state.portfolio){
+    const price = (state.prices[p.id]?.usd) ?? p.avgPrice;
+    const value = price * p.amount;
+    totalValue += value;
+    totalCost += p.avgPrice * p.amount;
+
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>
+        <div style="font-weight:700">${p.name}</div>
+        <div class="small muted" style="text-transform:uppercase">${p.symbol}</div>
+      </td>
+      <td>${fmt(p.amount,6)}</td>
+      <td>$${fmt(p.avgPrice,2)}</td>
+      <td>$${fmt(price,2)}</td>
+      <td>$${fmt(value,2)}</td>
+    `;
+    portfolioTableEl.appendChild(tr);
+  }
+
+  const profit = totalValue - totalCost;
+  const profitPerc = (profit / (totalCost || 1)) * 100;
+
+  totalValueEl.textContent = `$${fmt(totalValue,2)}`;
+  unrealizedEl.textContent = `${profit >= 0 ? '+' : '-'}$${fmt(Math.abs(profit),2)}`;
+  unrealizedEl.className = profit >= 0 ? 'positive' : 'negative';
+  returnPercEl.textContent = `${fmt(profitPerc,2)}%`;
+  returnPercEl.className = profitPerc >= 0 ? 'positive' : 'negative';
+
+  // wallet + total value combined? In original demo wallet was separate; we'll show wallet separately
+  walletBalanceEl.textContent = `$${fmt(state.wallet,2)}`;
+
+  renderActivity();
+  renderPortfolioChart();
+}
+
+function renderActivity(){
+  activityListEl.innerHTML = "";
+  for(const e of state.activity.slice().reverse()){
+    const li = document.createElement("li");
+    li.innerHTML = `<div style="font-weight:600">${e.text}</div><div class="small muted">${e.time}</div>`;
+    activityListEl.appendChild(li);
+  }
+}
+
+/* Chart rendering with Chart.js */
+function renderPortfolioChart(){
+  const labels = [];
+  const values = [];
+  for(const p of state.portfolio){
+    const price = (state.prices[p.id]?.usd) ?? p.avgPrice;
+    labels.push(p.symbol.toUpperCase());
+    values.push(Number((price * p.amount).toFixed(2)));
+  }
+
+  if(state.chart){
+    state.chart.data.labels = labels;
+    state.chart.data.datasets[0].data = values;
+    state.chart.update();
+    return;
+  }
+
+  state.chart = new Chart(portfolioChartCtx, {
+    type: 'doughnut',
+    data: {
+      labels: labels,
+      datasets: [{
+        data: values,
+        backgroundColor: [
+          'rgba(99,102,241,0.9)',
+          'rgba(16,163,74,0.9)',
+          'rgba(59,130,246,0.9)',
+          'rgba(234,88,12,0.9)',
+          'rgba(99,102,241,0.6)'
+        ]
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { position: 'bottom' }, tooltip: { callbacks: { label: ctx => `$${fmt(ctx.raw,2)}` } } }
+    }
+  });
+}
+
+/* -------------------------
+   Interactions: deposit modal
+   ------------------------- */
+depositBtn.addEventListener("click", ()=>{
+  depositAmountInput.value = "";
+  modalBackdrop.style.display = "flex";
+  depositAmountInput.focus();
+});
+closeModal.addEventListener("click", ()=> modalBackdrop.style.display = "none");
+cancelDeposit.addEventListener("click", ()=> modalBackdrop.style.display = "none");
+
+confirmDeposit.addEventListener("click", ()=>{
+  const val = Number(depositAmountInput.value || 0);
+  if(!val || val <= 0){ alert("Enter a valid amount greater than 0"); return; }
+  state.wallet = Number((state.wallet + val).toFixed(2));
+  saveWallet(state.wallet);
+  state.activity.push({ id:Date.now(), type:"deposit", text:`Deposited $${fmt(val,2)}`, time: new Date().toLocaleString() });
+  saveActivity(state.activity);
+  modalBackdrop.style.display = "none";
+  renderPortfolio();
+});
+
+/* -------------------------
+   Quick buy demo
+   ------------------------- */
+previewBtn.addEventListener("click", async ()=>{
+  const symbol = quickSymbol.value;
+  const amountUSD = Number(quickAmount.value || 0);
+  if(!amountUSD || amountUSD <= 0){ alert("Enter a valid USD amount"); return; }
+
+  previewArea.style.display = "block";
+  previewPriceEl.textContent = "Fetching...";
+  previewCryptoEl.textContent = "--";
+
+  const price = await fetchSimplePrice(symbol);
+  if(price === null){ previewPriceEl.textContent = "--"; previewCryptoEl.textContent = "0"; return; }
+  const amountCrypto = amountUSD / price;
+  previewPriceEl.textContent = `$${fmt(price,2)}`;
+  previewCryptoEl.textContent = fmt(amountCrypto,6);
+  // store preview in dataset for use by Buy
+  previewArea.dataset.price = price;
+  previewArea.dataset.amountCrypto = amountCrypto;
+  previewArea.dataset.symbol = symbol;
+});
+
+buyBtn.addEventListener("click", ()=>{
+  if(previewArea.style.display === "none"){ alert("Preview first"); return; }
+  const price = Number(previewArea.dataset.price || 0);
+  const amountCrypto = Number(previewArea.dataset.amountCrypto || 0);
+  const symbol = previewArea.dataset.symbol;
+  // demo: deduct wallet if possible, otherwise still allow demo buy but mark as 'demo'
+  const usdCost = Number(quickAmount.value || 0);
+  const walletBefore = state.wallet;
+  if(walletBefore >= usdCost){
+    state.wallet = Number((walletBefore - usdCost).toFixed(2));
+    saveWallet(state.wallet);
+    state.activity.push({ id:Date.now(), type:"buy", text:`Bought ${fmt(amountCrypto,6)} ${symbol.toUpperCase()} for $${fmt(usdCost,2)}`, time: new Date().toLocaleString() });
+    // add to portfolio (simple merge if exists)
+    const idx = state.portfolio.findIndex(p=>p.id === symbol);
+    if(idx >= 0){
+      const existing = state.portfolio[idx];
+      const newAmount = existing.amount + amountCrypto;
+      // weighted avg price
+      const newAvg = ((existing.amount * existing.avgPrice) + (amountCrypto * price)) / newAmount;
+      state.portfolio[idx] = {...existing, amount: newAmount, avgPrice: newAvg};
+    } else {
+      state.portfolio.push({ id: symbol, symbol: symbol.slice(0,3), name: symbol, amount: amountCrypto, avgPrice: price });
+    }
+    savePortfolio(state.portfolio);
+    saveActivity(state.activity);
+    renderPortfolio();
+    alert("Demo buy executed and deducted from your wallet balance.");
+  } else {
+    // not enough funds — simulate demo buy but don't deduct wallet
+    state.activity.push({ id:Date.now(), type:"buy", text:`(Demo) Bought ${fmt(amountCrypto,6)} ${symbol.toUpperCase()} for $${fmt(usdCost,2)}`, time: new Date().toLocaleString() });
+    saveActivity(state.activity);
+    renderPortfolio();
+    alert("Demo buy executed (no wallet balance deduction since insufficient funds).");
+  }
+
+  // clear preview
+  previewArea.style.display = "none";
+});
+
+/* -------------------------
+   Search handler
+   ------------------------- */
+searchBtn.addEventListener("click", async ()=>{
+  const q = (searchInput.value || "").trim();
+  if(!q){ alert("Enter search query"); return; }
+  searchResultsEl.innerHTML = "<div class='muted small'>Searching…</div>";
+  const results = await searchCoinGecko(q);
+  searchResultsEl.innerHTML = "";
+  if(results.length === 0){ searchResultsEl.innerHTML = "<div class='muted small'>No results</div>"; return; }
+  for(const r of results.slice(0,12)){
+    const div = document.createElement("div");
+    div.className = "card";
+    div.style.display = "flex"; div.style.alignItems = "center"; div.style.gap = "10px";
+    div.innerHTML = `<img src="${r.thumb}" width="28" height="28" style="border-radius:50%"/><div style="flex:1"><div style="font-weight:700">${r.name}</div><div class="small muted" style="text-transform:uppercase">${r.symbol}</div></div><div class="small muted">Rank ${r.market_cap_rank || '—'}</div>`;
+    searchResultsEl.appendChild(div);
+  }
+});
+
+/* -------------------------
+   Init & periodic refresh
+   ------------------------- */
+async function init(){
+  // render initial wallet & portfolio
+  state.wallet = loadWallet();
+  renderPortfolio();
+
+  // fetch coins & prices
+  await fetchTopCoins();
+  await fetchPricesForPortfolio();
+
+  // initial app render
+  renderPortfolio();
+
+  // periodic
+  setInterval(async ()=>{
+    await fetchTopCoins();
+    await fetchPricesForPortfolio();
+  }, REFRESH_INTERVAL);
+}
+
+init();
+
+</script>
+</body>
+</html>
